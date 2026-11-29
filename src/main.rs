@@ -1,6 +1,7 @@
 extern crate strum;
 extern crate strum_macros;
 
+use std::env::args;
 use std::fs::File;
 use std::io::{Read, Write};
 use oxygen::parser::Parser;
@@ -9,7 +10,7 @@ use oxygen::token::{get_tokens};
 use std::process::Command;
 
 fn main() -> anyhow::Result<()> {
-    let mut f = File::open("main.oxy")?;
+    let mut f = File::open(args().nth(1).unwrap())?;
     let mut f_contents = String::new();
     f.read_to_string(&mut f_contents)?;
 
