@@ -6,6 +6,7 @@ use std::io::{Read, Write};
 use oxygen::parser::Parser;
 use oxygen::code_generator::statements_to_c;
 use oxygen::token::{get_tokens};
+use std::process::Command;
 
 fn main() -> anyhow::Result<()> {
     let mut f = File::open("main.oxy")?;
@@ -21,5 +22,6 @@ fn main() -> anyhow::Result<()> {
     let mut f = File::create("out.c")?;
     f.write_all(statements_to_c(&mut stmts)?.as_bytes())?;
 
+    let _ = /* if cfg!(target_os = "windows") { */ Command::new("gcc").arg("out.c").output()?;
     Ok(())
 }
