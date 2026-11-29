@@ -1,3 +1,4 @@
+use strum::IntoEnumIterator;
 use std::str::FromStr;
 use anyhow::{bail, Result, anyhow};
 use strum_macros::{EnumIter};
@@ -9,7 +10,7 @@ pub enum DataType {
 
 impl FromStr for DataType {
     type Err = anyhow::Error;
-    fn from_str(s: &str) -> anyhow::Result<Self> {
+    fn from_str(s: &str) -> Result<Self> {
         match s {
             "int" => Ok(DataType::INT),
 
@@ -32,6 +33,10 @@ pub enum TokenType {
 
     FUNCTION,
     RETURN,
+
+    VAR,
+
+    EQUALS,
 
     INT,
     INT_LIT,
@@ -58,7 +63,11 @@ impl FromStr for TokenType {
             "fn" => Ok(TokenType::FUNCTION),
             "ret" => Ok(TokenType::RETURN),
 
+            "var" => Ok(TokenType::VAR),
+
             "int" => Ok(TokenType::INT),
+
+            "=" => Ok(TokenType::EQUALS),
 
             ";" => Ok(TokenType::SEMI_COLON),
 
@@ -69,6 +78,9 @@ impl FromStr for TokenType {
             "}" => Ok(TokenType::CLOSE_CURLY_BRACKET),
 
             "-" => Ok(TokenType::MINUS),
+            "+" => Ok(TokenType::PLUS),
+            "*" => Ok(TokenType::ASTERIX),
+            "/" => Ok(TokenType::FORWARD_SLASH),
 
             _ => Err(anyhow!("Unknown token type {}", s)),
         }
@@ -82,6 +94,8 @@ impl TokenType {
             TokenType::RETURN => "return",
 
             TokenType::INT => "int",
+
+            TokenType::EQUALS => "=",
 
             TokenType::SEMI_COLON => ";",
 
@@ -130,4 +144,85 @@ impl<T: Clone> Next for Vec<T> {
     fn next(&self) -> Option<T> {
         self.get(0).clone().cloned()
     }
+}
+
+pub fn get_tokens(input: &str) -> Result<Vec<Token>> {
+    let mut buf = String::new();
+    let mut tokens: Vec<Token> = Vec::new();
+    let mut chars = input.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_alphabetic() {
+            buf.push(c);
+
+            while chars.peek().is_some_and(|next| next.is_alphabetic()) {
+                buf.push(chars.next().unwrap());
+            }
+
+            match TokenType::from_str(&buf).unwrap_or(TokenType::NONE) {
+                TokenType::RETURN => {
+                    tokens.push(Token::new(TokenType::RETURN, String::new()));
+                }
+                TokenType::FUNCTION => {
+                    tokens.push(Token::new(TokenType::FUNCTION, String::new()));
+                }
+                TokenType::INT => {
+                    tokens.push(Token::new(TokenType::INT, String::new()));
+                }
+                TokenType::NONE => {
+                    tokens.push(Token::new(TokenType::IDENTIFIER, buf.clone()));
+                    buf.clear();
+                }
+
+                _ => buf.clear()
+            }
+
+            buf.clear();
+        }
+
+        else if c.is_numeric() {
+            buf.push(c);
+            while chars.peek().is_some_and(|next| next.is_numeric()) {
+                buf.push(chars.next().unwrap());
+            }
+
+            tokens.push(Token::new(TokenType::INT_LIT, buf.clone()));
+            buf.clear();
+        }
+
+        else if c == '-' {
+            // either minus or operation TODO: impliment arithmetic
+            if chars.peek().unwrap().is_numeric() {
+                buf.push(c);
+                buf.push(chars.next().unwrap());
+                while chars.peek().is_some_and(|next| next.is_numeric()) {
+                    buf.push(chars.next().unwrap());
+                }
+
+                tokens.push(Token::new(TokenType::MINUS, String::new()));
+                tokens.push(Token::new(TokenType::IDENTIFIER, buf.clone()));
+
+                buf.clear();
+            }
+
+            else {
+                tokens.push(Token::new(TokenType::MINUS, String::new()));
+            }
+        }
+
+        else if c.is_whitespace() {
+            continue;
+        }
+
+        else {
+            for tok in TokenType::iter() {
+                let try_tok = TokenType::from_str(c.to_string().as_str());
+                if try_tok.is_ok() && try_tok? == tok {
+                    tokens.push(Token::new(tok, String::new()));
+                    break;
+                }
+            }
+        }
+    }
+
+    Ok(tokens)
 }

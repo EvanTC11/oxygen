@@ -1,9 +1,6 @@
 fn int main()
 {
-    ret 0;
-}
-
-fn int test()
-{
-    ret 1;
+    var x = 1;
+    var y = 59;
+    ret x + y - 60;
 }

@@ -4,6 +4,7 @@ use crate::token::{DataType, Token, TokenType};
 
 pub mod token;
 pub mod parser;
+pub mod code_generator;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum TokenOperation {
@@ -15,7 +16,7 @@ pub enum TokenOperation {
     Divide,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct BinExpr {
     pub lhs: Box<Expr>,
     pub rhs: Box<Expr>,
@@ -36,7 +37,7 @@ impl BinExpr {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Expr {
     pub val: Either<Token, BinExpr>,
 }
@@ -67,7 +68,7 @@ pub enum StatementType {
 #[derive(Debug)]
 pub struct Statement {
     pub expr: Either<Box<Expr>, Box<Function>>,
-    pub identifier: Option<Token>,
+    pub identifier: Option<String>,
     pub stmt_type: StatementType,
 }
 
