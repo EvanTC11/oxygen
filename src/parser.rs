@@ -43,7 +43,7 @@ impl Parser {
 
         loop {
             let curr = self.tokens.next().ok_or(anyhow!("Unexpected EOF"))?;
-            if curr.tok_type == TokenType::SEMI_COLON {
+            if curr.tok_type == TokenType::SEMI_COLON || curr.tok_type == TokenType::OPEN_BRACKET /* for functions */ {
                 return Ok(expr_lhs);
             }
 
@@ -135,13 +135,40 @@ impl Parser {
                     bail!("Invalid identifier")
                 }
 
-                let open_bracket = self.tokens.consume();
-                let closed_bracket = self.tokens.consume();
+                if self.tokens.consume().tok_type != TokenType::OPEN_BRACKET {
+                    bail!("Expected opening bracket")
+                }
 
-                if open_bracket.tok_type != TokenType::OPEN_BRACKET
-                    || closed_bracket.tok_type != TokenType::CLOSE_BRACKET
-                {
-                    bail!("Invalid argument(s)")
+
+                let mut params: Vec<Token> = Vec::new();
+                loop {
+                    if self.tokens.next().unwrap().tok_type == TokenType::CLOSE_BRACKET {
+                        self.tokens.consume();
+                        break;
+                    }
+
+                    let param_type = self.tokens.consume();
+                    if param_type.tok_type != TokenType::INT {
+                        bail!("Invalid parameter type")
+                    }
+
+                    let param_name = self.tokens.consume();
+                    if param_name.tok_type != TokenType::IDENTIFIER {
+                        bail!("Invalid identifier")
+                    }
+
+                    if self.tokens.next().unwrap().tok_type == TokenType::CLOSE_BRACKET {
+                        params.push(Token::new(TokenType::IDENTIFIER, param_name.val.clone()));
+                        self.tokens.consume();
+                        break;
+                    }
+
+                    if self.tokens.next().unwrap().tok_type != TokenType::COMMA {
+                        bail!("Expected comma")
+                    }
+
+                    params.push(Token::new(TokenType::INT_LIT, param_name.val.clone()));
+                    self.tokens.consume();
                 }
 
                 if self.tokens.consume().tok_type != TokenType::OPEN_CURLY_BRACKET {
@@ -156,19 +183,68 @@ impl Parser {
                         TokenType::IDENTIFIER => {
                             let id_name = tok.val.clone();
                             if self.tokens.consume().tok_type != TokenType::EQUALS {
-                                bail!("Invalid equal sign")
+                                bail!("Expected equal sign")
                             }
 
                             let var_expr = self.expr_parse(0).map_err(|e| anyhow!("{}", e))?;
-                            if self.tokens.consume().tok_type != TokenType::SEMI_COLON {
-                                bail!("Expected semicolon")
-                            }
+                            match self.tokens.consume().tok_type {
+                                TokenType::SEMI_COLON => {
+                                    body.push(Statement {
+                                        expr: Left(Box::new(var_expr)),
+                                        identifier: Some(id_name),
+                                        stmt_type: StatementType::ASSIGN,
+                                    });
+                                }
 
-                            body.push(Statement {
-                                expr: Left(Box::new(var_expr)),
-                                identifier: Some(id_name),
-                                stmt_type: StatementType::ASSIGN,
-                            });
+                                TokenType::OPEN_BRACKET => { // function call
+                                    let mut toks: Vec<Token> = Vec::new();
+                                    while self.tokens.next().unwrap().tok_type != TokenType::CLOSE_BRACKET {
+                                        toks.push(self.tokens.consume())
+                                    }
+
+                                    let mut params: Vec<Token> = Vec::new();
+
+                                    let mut toks = toks.iter_mut().peekable();
+                                    while let Some(mut tok) = toks.next() {
+                                        if tok.tok_type == TokenType::COMMA {
+                                            tok = toks.next().unwrap();
+                                        }
+
+                                        if tok.tok_type != TokenType::INT_LIT {
+                                            bail!("Invalid token type")
+                                        }
+
+                                        params.push(tok.clone());
+                                    }
+
+                                    if self.tokens.consume().tok_type != TokenType::CLOSE_BRACKET {
+                                        bail!("Expected close bracket")
+                                    }
+
+                                    if self.tokens.consume().tok_type != TokenType::SEMI_COLON {
+                                        bail!("Expected semicolon")
+                                    }
+
+                                    let params = match params.is_empty() {
+                                        true => None,
+                                        false => Some(params),
+                                    };
+
+                                    body.push(Statement {
+                                        expr: Right(Box::new(Function {
+                                            name: var_expr.val.clone().unwrap_left().val.clone(),
+                                            params,
+                                            ret_type: DataType::INT,
+                                            body: Vec::new()
+                                        })),
+
+                                        identifier: Some(id_name),
+                                        stmt_type: StatementType::ASSIGN,
+                                    })
+                                }
+
+                                _ => bail!("Expected ; or function call")
+                            }
                         }
 
                         _ => bail!("Unexpected token {:?}", tok),
@@ -191,14 +267,6 @@ impl Parser {
                 if self.tokens.consume().tok_type != TokenType::CLOSE_CURLY_BRACKET {
                     bail!("expected closing curly bracket")
                 }
-
-                body.push(Statement {
-                    expr: Left(Box::new(Expr {
-                        val: Left(tok.clone()),
-                    })),
-                    identifier: None,
-                    stmt_type: StatementType::RETURN,
-                });
 
                 match ret_expr.clone().val {
                     Left(tok) => match tok.tok_type {
@@ -226,11 +294,16 @@ impl Parser {
                     }),
                 }
 
+                let params = match params.is_empty() {
+                    true => None,
+                    false => Some(params),
+                };
+
                 Ok(Statement {
                     expr: Right(Box::new(Function {
                         name: name.val,
                         ret_type,
-                        params: None,
+                        params,
                         body,
                     })),
 

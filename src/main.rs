@@ -20,9 +20,9 @@ fn main() -> anyhow::Result<()> {
 
     let mut stmts = p.parse()?;
 
-    let mut f = File::create("out.c")?;
+    let mut f = File::create("out/out.c")?;
     f.write_all(statements_to_c(&mut stmts)?.as_bytes())?;
 
-    let _ = /* if cfg!(target_os = "windows") { */ Command::new("gcc").arg("out.c").output()?;
+    let _ = /* if cfg!(target_os = "windows") { */ Command::new("gcc").arg("out.c").current_dir("out").output()?;
     Ok(())
 }

@@ -35,6 +35,8 @@ pub enum TokenType {
     RETURN,
 
     VAR,
+    
+    COMMA,
 
     EQUALS,
 
@@ -68,6 +70,8 @@ impl FromStr for TokenType {
             "int" => Ok(TokenType::INT),
 
             "=" => Ok(TokenType::EQUALS),
+            
+            "," => Ok(TokenType::COMMA),
 
             ";" => Ok(TokenType::SEMI_COLON),
 
@@ -98,6 +102,8 @@ impl TokenType {
             TokenType::EQUALS => "=",
 
             TokenType::SEMI_COLON => ";",
+            
+            TokenType::COMMA => ",",
 
             TokenType::OPEN_BRACKET => "(",
             TokenType::CLOSE_BRACKET => ")",

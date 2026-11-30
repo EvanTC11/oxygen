@@ -62,7 +62,8 @@ pub enum StatementType {
     IDENTIFIER,
     FUNCTION,
     ASSIGN,
-    RETURN
+    RETURN,
+    FUNC_CALL,
 }
 
 #[derive(Debug)]
