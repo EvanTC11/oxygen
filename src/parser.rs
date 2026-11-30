@@ -43,7 +43,9 @@ impl Parser {
 
         loop {
             let curr = self.tokens.next().ok_or(anyhow!("Unexpected EOF"))?;
-            if curr.tok_type == TokenType::SEMI_COLON || curr.tok_type == TokenType::OPEN_BRACKET /* for functions */ {
+            if curr.tok_type == TokenType::SEMI_COLON || curr.tok_type == TokenType::OPEN_BRACKET
+            /* for functions */
+            {
                 return Ok(expr_lhs);
             }
 
@@ -139,7 +141,6 @@ impl Parser {
                     bail!("Expected opening bracket")
                 }
 
-
                 let mut params: Vec<Token> = Vec::new();
                 loop {
                     if self.tokens.next().unwrap().tok_type == TokenType::CLOSE_BRACKET {
@@ -196,9 +197,12 @@ impl Parser {
                                     });
                                 }
 
-                                TokenType::OPEN_BRACKET => { // function call
+                                TokenType::OPEN_BRACKET => {
+                                    // function call
                                     let mut toks: Vec<Token> = Vec::new();
-                                    while self.tokens.next().unwrap().tok_type != TokenType::CLOSE_BRACKET {
+                                    while self.tokens.next().unwrap().tok_type
+                                        != TokenType::CLOSE_BRACKET
+                                    {
                                         toks.push(self.tokens.consume())
                                     }
 
@@ -235,7 +239,7 @@ impl Parser {
                                             name: var_expr.val.clone().unwrap_left().val.clone(),
                                             params,
                                             ret_type: DataType::INT,
-                                            body: Vec::new()
+                                            body: Vec::new(),
                                         })),
 
                                         identifier: Some(id_name),
@@ -243,7 +247,7 @@ impl Parser {
                                     })
                                 }
 
-                                _ => bail!("Expected ; or function call")
+                                _ => bail!("Expected ; or function call"),
                             }
                         }
 

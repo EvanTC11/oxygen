@@ -1,7 +1,7 @@
-use strum::IntoEnumIterator;
+use anyhow::{anyhow, bail, Result};
 use std::str::FromStr;
-use anyhow::{bail, Result, anyhow};
-use strum_macros::{EnumIter};
+use strum::IntoEnumIterator;
+use strum_macros::EnumIter;
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum DataType {
@@ -35,7 +35,7 @@ pub enum TokenType {
     RETURN,
 
     VAR,
-    
+
     COMMA,
 
     EQUALS,
@@ -56,7 +56,7 @@ pub enum TokenType {
     MINUS,
     PLUS,
     FORWARD_SLASH,
-    ASTERIX
+    ASTERIX,
 }
 impl FromStr for TokenType {
     type Err = anyhow::Error;
@@ -70,7 +70,7 @@ impl FromStr for TokenType {
             "int" => Ok(TokenType::INT),
 
             "=" => Ok(TokenType::EQUALS),
-            
+
             "," => Ok(TokenType::COMMA),
 
             ";" => Ok(TokenType::SEMI_COLON),
@@ -102,7 +102,7 @@ impl TokenType {
             TokenType::EQUALS => "=",
 
             TokenType::SEMI_COLON => ";",
-            
+
             TokenType::COMMA => ",",
 
             TokenType::OPEN_BRACKET => "(",
@@ -179,13 +179,11 @@ pub fn get_tokens(input: &str) -> Result<Vec<Token>> {
                     buf.clear();
                 }
 
-                _ => buf.clear()
+                _ => buf.clear(),
             }
 
             buf.clear();
-        }
-
-        else if c.is_numeric() {
+        } else if c.is_numeric() {
             buf.push(c);
             while chars.peek().is_some_and(|next| next.is_numeric()) {
                 buf.push(chars.next().unwrap());
@@ -193,33 +191,48 @@ pub fn get_tokens(input: &str) -> Result<Vec<Token>> {
 
             tokens.push(Token::new(TokenType::INT_LIT, buf.clone()));
             buf.clear();
-        }
+        } else if c == '-' {
+            let is_unary = tokens.last().is_none_or(|token| {
+                matches!(
+                    token.tok_type,
+                    TokenType::RETURN
+                        | TokenType::EQUALS
+                        | TokenType::OPEN_BRACKET
+                        | TokenType::OPEN_CURLY_BRACKET
+                        | TokenType::COMMA
+                        | TokenType::SEMI_COLON
+                        | TokenType::PLUS
+                        | TokenType::MINUS
+                        | TokenType::ASTERIX
+                        | TokenType::FORWARD_SLASH
+                )
+            });
 
-        else if c == '-' {
-            // either minus or operation TODO: impliment arithmetic
-            if chars.peek().unwrap().is_numeric() {
+            if is_unary
+                && chars
+                    .peek()
+                    .is_some_and(|next| next.is_alphabetic() || next.is_numeric())
+            {
                 buf.push(c);
-                buf.push(chars.next().unwrap());
-                while chars.peek().is_some_and(|next| next.is_numeric()) {
+                let is_identifier = chars.peek().is_some_and(|next| next.is_alphabetic());
+                while chars.peek().is_some_and(|next| {
+                    if is_identifier {
+                        next.is_alphabetic()
+                    } else {
+                        next.is_numeric()
+                    }
+                }) {
                     buf.push(chars.next().unwrap());
                 }
 
-                tokens.push(Token::new(TokenType::MINUS, String::new()));
-                tokens.push(Token::new(TokenType::IDENTIFIER, buf.clone()));
-
+                tokens.push(Token::new(TokenType::INT_LIT, buf.clone()));
                 buf.clear();
-            }
-
-            else {
+            } else {
                 tokens.push(Token::new(TokenType::MINUS, String::new()));
             }
-        }
-
-        else if c.is_whitespace() {
+        } else if c.is_whitespace() {
             continue;
-        }
-
-        else {
+        } else {
             for tok in TokenType::iter() {
                 let try_tok = TokenType::from_str(c.to_string().as_str());
                 if try_tok.is_ok() && try_tok? == tok {

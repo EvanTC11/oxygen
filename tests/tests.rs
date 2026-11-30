@@ -51,4 +51,15 @@ pub mod oxygen_tests {
 
         assert!(p.parse().is_err());
     }
+
+    #[test]
+    pub fn should_create_function_returning_int_and_main_function_can_call_it() {
+        let input = "fn int add(int a, int b) { ret a + b; } fn int main() { ret add(-1, 2); }";
+        let tokens = get_tokens(input).map_err(|e| e.to_string()).unwrap();
+        let mut p = Parser {
+            tokens,
+        };
+
+        assert!(p.parse().is_ok());
+    }
 }
