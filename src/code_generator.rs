@@ -57,7 +57,7 @@ pub fn statements_to_c(stmts: &mut Vec<Statement>) -> Result<String> {
                         out.push_str(&format!("return {};", expr_to_c(expr)?)),
 
                     Right(func) => { // TODO: This is ambiguous, fix!
-                        out.push_str(&format!("return {}", function_call_to_c(func)));
+                        out.push_str(&format!("return {};", function_call_to_c(func)));
                     }
 
                      _ => panic!("Expected to return an expression")
