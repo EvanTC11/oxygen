@@ -1,5 +1,6 @@
+use std::rc::Rc;
 use crate::token::{Token, TokenType};
-use crate::{BinExpr, Expr, Function, Statement, StatementType, TokenOperation};
+use crate::{BinExpr, Expr, ExprType, Function, Statement, StatementType, TokenOperation};
 use anyhow::{bail, Result};
 use either::{Either, Left, Right};
 
@@ -13,7 +14,8 @@ pub fn statements_to_c(stmts: &mut Vec<Statement>) -> Result<String> {
                     Right(func) => func,
                     Left(_) => bail!("Expected function definition"),
                 };
-                let body = statements_to_c(&mut func.body)?;
+
+                let body = statements_to_c(func.body.clone().as_mut().unwrap())?;
                 let params = func
                     .params
                     .as_ref()
@@ -49,20 +51,21 @@ pub fn statements_to_c(stmts: &mut Vec<Statement>) -> Result<String> {
                 },
             },
 
-            StatementType::FUNC_CALL => {
-                let func = match &stmt.expr {
-                    Right(func) => func,
-                    Left(_) => bail!("Expected function call"),
+            StatementType::RETURN => {
+                 match &stmt.expr {
+                    Left(expr) =>
+                        out.push_str(&format!("return {};", expr_to_c(expr)?)),
+
+                    Right(func) => { // TODO: This is ambiguous, fix!
+                        out.push_str(&format!("return {}", function_call_to_c(func)));
+                    }
+
+                     _ => panic!("Expected to return an expression")
                 };
-                out.push_str(&function_call_to_c(func));
             }
 
-            StatementType::RETURN | StatementType::INT_LIT | StatementType::IDENTIFIER => {
-                let expr = match &stmt.expr {
-                    Left(expr) => expr,
-                    Right(_) => bail!("Expected return expression"),
-                };
-                out.push_str(&format!("return {};", expr_to_c(expr)?));
+            _ => {
+                bail!("Invalid expression")
             }
         }
     }
@@ -71,9 +74,25 @@ pub fn statements_to_c(stmts: &mut Vec<Statement>) -> Result<String> {
 }
 
 fn expr_to_c(expr: &Expr) -> Result<String> {
-    match &expr.val {
-        Left(token) => Ok(token.val.clone()),
-        Right(bin_expr) => Ok(gen_bin_expr(bin_expr)?.val),
+    match &expr.variant {
+        ExprType::Token => Ok(expr.as_token().val.clone()),
+        ExprType::BinExpr => Ok(gen_bin_expr(expr.as_bin_expr())?.val),
+
+        ExprType::Statement => {
+            match expr.as_statement().stmt_type {
+                StatementType::RETURN => {
+                    Ok(format!("return {}", function_call_to_c(expr.as_statement().expr.as_ref().unwrap_right())))
+                }
+
+                _ => {
+                    panic!("Unexpected stmt type: {:?}", expr.as_statement().stmt_type)
+                }
+            }
+        }
+
+        _ => {
+            panic!("Unexpected expr type")
+        }
     }
 }
 
@@ -90,22 +109,25 @@ fn function_call_to_c(func: &Function) -> String {
         })
         .unwrap_or_default();
 
-    format!("{}({});", func.name, params)
+    format!("{}({})", func.name, params)
 }
 
 fn gen_bin_expr(bin_expr: &BinExpr) -> Result<Token> {
     let val: Token;
     let lhs: Either<i16, String>;
 
-    let res = match bin_expr.lhs.val {
-        Left(ref tok) => {
-            val = tok.clone();
+    let res = match bin_expr.lhs.variant {
+        ExprType::Token => {
+            val = bin_expr.lhs.as_token().clone();
             val.val.clone()
         }
 
-        Right(ref lhs_bin_expr) => {
-            val = gen_bin_expr(&lhs_bin_expr)?;
+        ExprType::BinExpr => {
+            val = gen_bin_expr(&bin_expr.lhs.as_bin_expr())?;
             val.val.clone()
+        }
+        _ => {
+            panic!("Invalid expr type")
         }
     };
 
@@ -118,15 +140,19 @@ fn gen_bin_expr(bin_expr: &BinExpr) -> Result<Token> {
 
     let val: Token;
     let rhs: Either<i16, String>;
-    let res = match bin_expr.rhs.val {
-        Left(ref tok) => {
-            val = tok.clone();
+    let res = match bin_expr.rhs.variant {
+        ExprType::Token => {
+            val = bin_expr.rhs.as_token().clone();
             val.val.clone()
         }
 
-        Right(ref rhs_bin_expr) => {
-            val = gen_bin_expr(&rhs_bin_expr)?;
+        ExprType::BinExpr => {
+            val = gen_bin_expr(&bin_expr.rhs.as_bin_expr())?;
             val.val.clone()
+        }
+
+        _ => {
+            panic!("Invalid expr type")
         }
     };
 

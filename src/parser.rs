@@ -1,7 +1,8 @@
+use std::rc::Rc;
 use crate::token::{Consume, DataType, Next, Token, TokenType};
-use crate::{get_precedence, BinExpr, Expr, Function, Statement, StatementType, TokenOperation};
+use crate::{get_precedence, BinExpr, Expr, Function, Statement, StatementType, TokenOperation, ExprType};
 use anyhow::{anyhow, bail, Result};
-use either::{Left, Right};
+use either::{Either, Left, Right};
 
 pub struct Parser {
     pub tokens: Vec<Token>,
@@ -19,7 +20,7 @@ impl Parser {
                     bail!("Expression expected")
                 }
 
-                Ok(expr?.val.unwrap_left().clone())
+                Ok(expr?.as_token().clone())
             }
 
             TokenType::EQUALS => {
@@ -37,16 +38,60 @@ impl Parser {
         }
     }
 
-    fn expr_parse(&mut self, min_prec: u8) -> Result<Expr> {
+    fn expr_parse(&mut self, min_prec: u8) -> Result<Rc<Expr>> {
         let lhs = self.term_parse().map_err(|e| anyhow!("{}", e))?;
-        let mut expr_lhs = Expr { val: Left(lhs) };
+        let mut expr_lhs = Expr::new_token(lhs);
 
         loop {
             let curr = self.tokens.next().ok_or(anyhow!("Unexpected EOF"))?;
-            if curr.tok_type == TokenType::SEMI_COLON || curr.tok_type == TokenType::OPEN_BRACKET
+            match curr.tok_type {
+                TokenType::SEMI_COLON => return Ok(Rc::from(expr_lhs)), // end of stmt
+                TokenType::OPEN_BRACKET => { // fn call
+                    self.tokens.consume();
+
+                    let mut param_calls: Vec<Token> = Vec::new();
+                    while self.tokens.next().unwrap().tok_type != TokenType::CLOSE_BRACKET {
+                        if self.tokens.next().unwrap().tok_type == TokenType::COMMA {
+                            self.tokens.consume();
+                        }
+
+                        param_calls.push(self.tokens.consume());
+                    }
+
+                    self.tokens.consume();
+                    if self.tokens.next().unwrap().tok_type != TokenType::SEMI_COLON {
+                        panic!("Expected semi colon");
+                    }
+
+                    // expr_lhs = identifier
+                    let mut expr: Expr = Expr::new_token(Token::new(TokenType::NONE, String::from("")));
+                    expr.set_statement(Statement {
+                        expr: Right(Rc::from(Function {
+                            name: expr_lhs.as_token().val.clone(),
+                            params: Some(param_calls),
+                            ret_type: DataType::INT,
+                            body: None,
+                        })),
+                        identifier: None,
+                        stmt_type: StatementType::RETURN,
+                    });
+
+                    return Ok(Rc::from(expr))
+                }
+
+                TokenType::CLOSE_BRACKET => {
+                    todo!()
+                }
+
+                _ => {
+
+                }
+            }
+
+            if curr.tok_type == TokenType::SEMI_COLON
             /* for functions */
             {
-                return Ok(expr_lhs);
+                return Ok(Rc::from(expr_lhs));
             }
 
             let prec = get_precedence(curr.tok_type)?;
@@ -56,41 +101,29 @@ impl Parser {
 
             let expr = match self.tokens.consume().tok_type {
                 TokenType::PLUS => BinExpr {
-                    lhs: Box::new(Expr { val: expr_lhs.val }),
-
-                    rhs: Box::new(Expr {
-                        val: self.expr_parse(0)?.val,
-                    }),
+                    lhs: Box::new(Expr::new_token(expr_lhs.as_token().clone())),
+                    rhs: Box::new(Expr::new_token(self.expr_parse(0)?.as_token().clone())),
 
                     operation: TokenOperation::Add,
                 },
 
                 TokenType::MINUS => BinExpr {
-                    lhs: Box::new(Expr { val: expr_lhs.val }),
-
-                    rhs: Box::new(Expr {
-                        val: self.expr_parse(0)?.val,
-                    }),
+                    lhs: Box::new(Expr::new_token(expr_lhs.as_token().clone())),
+                    rhs: Box::new(Expr::new_token(self.expr_parse(0)?.as_token().clone())),
 
                     operation: TokenOperation::Subtract,
                 },
 
                 TokenType::FORWARD_SLASH => BinExpr {
-                    lhs: Box::new(Expr { val: expr_lhs.val }),
-
-                    rhs: Box::new(Expr {
-                        val: self.expr_parse(0)?.val,
-                    }),
+                    lhs: Box::new(Expr::new_token(expr_lhs.as_token().clone())),
+                    rhs: Box::new(Expr::new_token(self.expr_parse(0)?.as_token().clone())),
 
                     operation: TokenOperation::Divide,
                 },
 
                 TokenType::ASTERIX => BinExpr {
-                    lhs: Box::new(Expr { val: expr_lhs.val }),
-
-                    rhs: Box::new(Expr {
-                        val: self.expr_parse(0)?.val,
-                    }),
+                    lhs: Box::new(Expr::new_token(expr_lhs.as_token().clone())),
+                    rhs: Box::new(Expr::new_token(self.expr_parse(0)?.as_token().clone())),
 
                     operation: TokenOperation::Multiply,
                 },
@@ -111,10 +144,10 @@ impl Parser {
                 _ => bail!("Invalid expression"),
             };
 
-            expr_lhs.val = Right(expr);
+            expr_lhs.set_bin_expr(expr);
         }
 
-        Ok(expr_lhs)
+        Ok(Rc::from(expr_lhs))
     }
 
     fn statement_parse(&mut self) -> Result<Statement> {
@@ -188,10 +221,11 @@ impl Parser {
                             }
 
                             let var_expr = self.expr_parse(0).map_err(|e| anyhow!("{}", e))?;
-                            match self.tokens.consume().tok_type {
+                            let next = self.tokens.consume();
+                            match next.tok_type {
                                 TokenType::SEMI_COLON => {
                                     body.push(Statement {
-                                        expr: Left(Box::new(var_expr)),
+                                        expr: Left(Rc::from(var_expr)),
                                         identifier: Some(id_name),
                                         stmt_type: StatementType::ASSIGN,
                                     });
@@ -229,17 +263,12 @@ impl Parser {
                                         bail!("Expected semicolon")
                                     }
 
-                                    let params = match params.is_empty() {
-                                        true => None,
-                                        false => Some(params),
-                                    };
-
                                     body.push(Statement {
-                                        expr: Right(Box::new(Function {
-                                            name: var_expr.val.clone().unwrap_left().val.clone(),
-                                            params,
+                                        expr: Right(Rc::from(Function {
+                                            name: var_expr.as_token().val.clone(),
+                                            params: Some(params),
                                             ret_type: DataType::INT,
-                                            body: Vec::new(),
+                                            body: None,
                                         })),
 
                                         identifier: Some(id_name),
@@ -247,7 +276,7 @@ impl Parser {
                                     })
                                 }
 
-                                _ => bail!("Expected ; or function call"),
+                                _ => bail!("Expected ; or function call, got token: {:?}. {:?}", next, self.tokens),
                             }
                         }
 
@@ -272,17 +301,17 @@ impl Parser {
                     bail!("expected closing curly bracket")
                 }
 
-                match ret_expr.clone().val {
-                    Left(tok) => match tok.tok_type {
+                match ret_expr.variant {
+                    ExprType::Token => match tok.tok_type {
                         TokenType::IDENTIFIER => body.push(Statement {
-                            expr: Left(Box::new(ret_expr.clone())),
-                            identifier: Some(ret_expr.val.unwrap_left().val.clone()),
+                            expr: Left(Rc::from(ret_expr.clone())),
+                            identifier: Some(ret_expr.as_token().val.clone()),
                             stmt_type: StatementType::IDENTIFIER,
                         }),
 
                         TokenType::INT_LIT => {
                             body.push(Statement {
-                                expr: Left(Box::new(ret_expr)),
+                                expr: Left(Rc::from(ret_expr)),
                                 identifier: None,
                                 stmt_type: StatementType::INT_LIT,
                             });
@@ -291,24 +320,27 @@ impl Parser {
                         _ => bail!("Invalid literal"),
                     },
 
-                    Right(_bin_expr) => body.push(Statement {
-                        expr: Left(Box::new(ret_expr)),
+                    ExprType::BinExpr => body.push(Statement {
+                        expr: Left(Rc::from(ret_expr)),
                         identifier: None,
                         stmt_type: StatementType::RETURN,
                     }),
+
+                    ExprType::Statement => {
+                        body.push(ret_expr.as_statement().clone())
+                    }
+
+                    _ => {
+                        panic!("Didnt expect ExprType")
+                    }
                 }
 
-                let params = match params.is_empty() {
-                    true => None,
-                    false => Some(params),
-                };
-
                 Ok(Statement {
-                    expr: Right(Box::new(Function {
+                    expr: Right(Rc::from(Function {
                         name: name.val,
                         ret_type,
-                        params,
-                        body,
+                        params: Some(params),
+                        body: Some(body),
                     })),
 
                     identifier: None,
