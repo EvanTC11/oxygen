@@ -79,6 +79,24 @@ impl Expr {
         unsafe { e.data.tok_val = ManuallyDrop::new(tok); }
         e
     }
+
+    pub fn new_bin_expr(expr: BinExpr) -> Self {
+        let mut e = Expr {
+            variant: ExprType::BinExpr,
+            data: unsafe { std::mem::zeroed() },
+        };
+        unsafe { e.data.bin_expr_val = ManuallyDrop::new(expr); }
+        e
+    }
+
+    pub fn new_statement(stmt: Statement) -> Self {
+        let mut e = Expr {
+            variant: ExprType::Statement,
+            data: unsafe { std::mem::zeroed() },
+        };
+        unsafe { e.data.stmt_val = ManuallyDrop::new(Rc::from(stmt)); }
+        e
+    }
     pub fn as_token(&self) -> &Token {
         assert!(matches!(self.variant, ExprType::Token));
         unsafe { &self.data.tok_val }
@@ -100,7 +118,7 @@ impl Expr {
             match self.variant {
                 ExprType::BinExpr => ManuallyDrop::drop(&mut self.data.bin_expr_val),
                 ExprType::Statement => ManuallyDrop::drop(&mut self.data.stmt_val),
-                ExprType::Token => {}
+                ExprType::Token =>  ManuallyDrop::drop(&mut self.data.tok_val)
             }
         }
         self.variant = ExprType::Token;
@@ -156,16 +174,22 @@ impl Clone for Expr {
     fn clone(&self) -> Self {
         match self.variant {
             ExprType::Token => {
-                let mut e = Expr { variant: ExprType::Token, data: unsafe { std::mem::zeroed() } };
-                unsafe { e.data.tok_val = ManuallyDrop::new(e.as_token().clone()); }
+                let tok = self.as_token().clone();
+                let mut e = Expr {
+                    variant: ExprType::Token,
+                    data: unsafe { std::mem::zeroed() },
+                };
+                unsafe { e.data.tok_val = ManuallyDrop::new(tok); }
                 e
             }
+
             ExprType::BinExpr => {
                 let bin = unsafe { &*self.data.bin_expr_val }.clone();
                 let mut e = Expr { variant: ExprType::BinExpr, data: unsafe { std::mem::zeroed() } };
                 unsafe { e.data.bin_expr_val = ManuallyDrop::new(bin); }
                 e
             }
+
             ExprType::Statement => {
                 let stmt = unsafe { &**self.data.stmt_val }.clone();
                 let mut e = Expr { variant: ExprType::Statement, data: unsafe { std::mem::zeroed() } };
@@ -193,10 +217,17 @@ pub struct Statement {
     pub stmt_type: StatementType,
 }
 
+#[derive(Debug, Clone)]
+pub struct Parameter {
+    pub name: String,
+    pub data_type: DataType,
+}
+
 #[derive(Debug)]
 pub struct Function {
     pub name: String,
-    pub ret_type: DataType,
-    pub params: Option<Vec<Token>>,
+    pub ret_type: Option<DataType>,
+    pub params: Option<Vec<Parameter>>,
+    pub args: Option<Vec<Expr>>,
     pub body: Option<Vec<Statement>>,
 }

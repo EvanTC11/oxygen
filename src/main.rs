@@ -17,7 +17,6 @@ fn main() -> anyhow::Result<()> {
     let mut p = Parser {
         tokens: get_tokens(&f_contents)?
     };
-
     let mut stmts = p.parse()?;
 
     create_dir("out").unwrap_or_default();

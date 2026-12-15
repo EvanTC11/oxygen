@@ -1,9 +1,9 @@
-use anyhow::{anyhow, bail, Result};
+use anyhow::{anyhow, Result};
 use std::str::FromStr;
 use strum::IntoEnumIterator;
 use strum_macros::EnumIter;
 
-#[derive(Debug, Copy, Clone, PartialEq, Eq)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq, EnumIter)]
 pub enum DataType {
     INT,
 }
@@ -11,15 +11,29 @@ pub enum DataType {
 impl FromStr for DataType {
     type Err = anyhow::Error;
     fn from_str(s: &str) -> Result<Self> {
-        match s {
-            "int" => Ok(DataType::INT),
+        DataType::iter()
+            .find(|data_type| data_type.as_str() == s)
+            .ok_or_else(|| anyhow!("Unknown token type {}", s))
+    }
+}
 
-            _ => bail!("Unknown token type {}", s),
-        }
+impl TryFrom<TokenType> for DataType {
+    type Error = anyhow::Error;
+
+    fn try_from(token_type: TokenType) -> Result<Self> {
+        DataType::iter()
+            .find(|data_type| data_type.token_type() == token_type)
+            .ok_or_else(|| anyhow!("Token {:?} is not a data type", token_type))
     }
 }
 
 impl DataType {
+    pub fn token_type(&self) -> TokenType {
+        match self {
+            DataType::INT => TokenType::INT,
+        }
+    }
+
     pub fn as_str(&self) -> &'static str {
         match self {
             DataType::INT => "int",
